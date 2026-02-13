@@ -1,13 +1,17 @@
 let allSymbols = [];
+let allFiles = [];
 let onSelectCallback = null;
+let onFileSelectCallback = null;
 
 const input = document.getElementById("search-input");
 const results = document.getElementById("search-results");
 let activeIndex = -1;
 
-export function initSearch(symbols, onSelect) {
+export function initSearch(symbols, onSelect, files, onFileSelect) {
   allSymbols = symbols;
   onSelectCallback = onSelect;
+  allFiles = files || [];
+  onFileSelectCallback = onFileSelect || null;
 }
 
 function fuzzyMatch(query, text) {
@@ -57,7 +61,11 @@ function selectResult(sym) {
   results.style.display = "none";
   input.value = sym.name;
   input.blur();
-  if (onSelectCallback) onSelectCallback(sym);
+  if (sym._isFile && onFileSelectCallback) {
+    onFileSelectCallback(sym.file);
+  } else if (onSelectCallback) {
+    onSelectCallback(sym);
+  }
 }
 
 function escapeHtml(str) {
@@ -74,6 +82,12 @@ input.addEventListener("input", () => {
   for (const sym of allSymbols) {
     const score = fuzzyMatch(query, sym.name);
     if (score > 0) scored.push({ ...sym, _score: score });
+  }
+  // Also search files by filename
+  for (const filePath of allFiles) {
+    const fileName = filePath.split("/").pop();
+    const score = Math.max(fuzzyMatch(query, fileName), fuzzyMatch(query, filePath));
+    if (score > 0) scored.push({ name: fileName, file: filePath, type: "file", _isFile: true, _score: score });
   }
   scored.sort((a, b) => b._score - a._score);
   renderResults(scored);

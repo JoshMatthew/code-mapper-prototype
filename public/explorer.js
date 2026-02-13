@@ -1,4 +1,4 @@
-import { initSymbolGraph, renderGraph, destroySymbolGraph } from "./modules/symbol-graph.js";
+import { initSymbolGraph, renderGraph, renderFileGraph, destroySymbolGraph } from "./modules/symbol-graph.js";
 import { initSearch } from "./modules/search.js";
 import { showFile, clearCodePanel } from "./modules/code-panel.js";
 
@@ -25,13 +25,9 @@ function listenForGalaxyNavigation() {
     const fileId = e.detail?.fileId;
     if (!symbolData || !fileId) return;
 
-    // Find symbols in this file
-    const fileSymbols = symbolData.symbols.filter(s => s.file === fileId);
-    if (fileSymbols.length === 0) return;
-
-    // Pick best symbol: most cross-file calls, then exported, then first
-    const best = pickDefaultSymbol(fileSymbols, symbolData.edges) || fileSymbols[0];
-    navigateTo(best);
+    // Switch to Explorer view
+    document.getElementById("btn-explorer").click();
+    navigateToFile(fileId);
   });
 }
 
@@ -40,7 +36,7 @@ async function loadSymbols() {
     const res = await fetch("/api/symbols");
     if (!res.ok) return;
     symbolData = await res.json();
-    initSearch(symbolData.symbols, onSymbolSelect);
+    initSearch(symbolData.symbols, onSymbolSelect, symbolData.files, navigateToFile);
     document.getElementById("stats").textContent =
       `${symbolData.symbols.length} symbols  ·  ${symbolData.edges.length} relationships  ·  ${symbolData.files.length} files`;
 
@@ -105,6 +101,45 @@ function navigateTo(sym) {
   renderCurrentSymbol();
 }
 
+function navigateToFile(filePath) {
+  if (!symbolData) return;
+  const fileSymbols = symbolData.symbols.filter(s => s.file === filePath);
+  if (fileSymbols.length === 0) return;
+
+  // Push current state to history for back navigation
+  if (currentSymbol) {
+    navHistory.push(currentSymbol);
+  }
+  currentSymbol = null;
+
+  renderFileGraph(filePath, fileSymbols, symbolData.edges);
+  showFile(filePath);
+  updateBreadcrumbsForFile(filePath);
+}
+
+function updateBreadcrumbsForFile(filePath) {
+  const bc = document.getElementById("breadcrumbs");
+  const parts = [];
+  const fileParts = filePath.split("/");
+  fileParts.forEach((part, i) => {
+    const isLast = i === fileParts.length - 1;
+    const partPath = fileParts.slice(0, i + 1).join("/");
+    if (isLast) {
+      parts.push(`<span class="breadcrumb-item current">${part}</span>`);
+    } else {
+      parts.push(`<span class="breadcrumb-item" data-file="${partPath}">${part}</span>`);
+      parts.push(`<span class="breadcrumb-sep">/</span>`);
+    }
+  });
+  bc.innerHTML = parts.join("");
+
+  bc.querySelectorAll(".breadcrumb-item[data-file]").forEach(el => {
+    el.addEventListener("click", () => {
+      navigateToFile(el.dataset.file);
+    });
+  });
+}
+
 function renderCurrentSymbol() {
   if (!currentSymbol || !symbolData) return;
 
@@ -160,10 +195,7 @@ function updateBreadcrumbs() {
 
   bc.querySelectorAll(".breadcrumb-item[data-file]").forEach(el => {
     el.addEventListener("click", () => {
-      const filePath = el.dataset.file;
-      // Find first symbol in this file
-      const sym = symbolData.symbols.find(s => s.file === filePath);
-      if (sym) navigateTo(sym);
+      navigateToFile(el.dataset.file);
     });
   });
 }

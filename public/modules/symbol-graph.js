@@ -7,6 +7,7 @@ const TYPE_COLORS = {
   interface: "#f59e0b",
   enum: "#ec4899",
   branch: "#f59e0b",
+  file: "#64748b",
 };
 
 const TYPE_BADGES = {
@@ -17,6 +18,7 @@ const TYPE_BADGES = {
   type: "T",
   interface: "I",
   enum: "E",
+  file: "F",
 };
 
 const EDGE_TYPE_COLORS = {
@@ -24,6 +26,7 @@ const EDGE_TYPE_COLORS = {
   imports: "#8b5cf6",
   extends: "#f59e0b",
   condition: "#f59e0b",
+  contains: "#64748b",
 };
 
 const NODE_PAD_X = 24;
@@ -318,6 +321,92 @@ export function renderGraph(centerSymbol, allSymbols, allEdges) {
   // ── Step 7: Auto-fit to view ──
   fitToView();
 
+  stopAnimLoop();
+  startAnimLoop();
+}
+
+// ── File-level render: show all symbols in a file ──
+
+export function renderFileGraph(filePath, fileSymbols, allEdges) {
+  if (!fileSymbols || fileSymbols.length === 0) {
+    document.getElementById("graph-empty").style.display = "block";
+    stopAnimLoop();
+    ctx.clearRect(0, 0, canvas.width / window.devicePixelRatio, canvas.height / window.devicePixelRatio);
+    return;
+  }
+  document.getElementById("graph-empty").style.display = "none";
+
+  const fileName = filePath.split("/").pop();
+  const fileNode = {
+    id: `__file__${filePath}`,
+    name: fileName,
+    type: "file",
+    _isBranch: false,
+    _isFileNode: true,
+  };
+
+  // Build layout: file node in column 0, symbols in column 1
+  const symbolIds = new Set(fileSymbols.map(s => s.id));
+
+  // Collect intra-file edges
+  const intraEdges = allEdges.filter(
+    e => symbolIds.has(e.source) && symbolIds.has(e.target)
+  );
+
+  // "contains" edges from file to each symbol
+  const containsEdges = fileSymbols.map(s => ({
+    source: fileNode.id,
+    target: s.id,
+    type: "contains",
+  }));
+
+  layoutEdges = [...containsEdges, ...intraEdges];
+
+  // Measure and position
+  const fileNodeW = measureNodeWidth(fileNode, true);
+  const fileNodeH = getNodeH(fileNode);
+
+  const symHeights = fileSymbols.map(s => getNodeH(s));
+  const symWidths = fileSymbols.map(s => measureNodeWidth(s, false));
+  const maxSymW = Math.max(...symWidths);
+  const totalSymH = symHeights.reduce((a, b) => a + b, 0) + (fileSymbols.length - 1) * ROW_GAP;
+
+  const col0X = 0;
+  const col1X = Math.max(fileNodeW, MIN_NODE_W) + COL_GAP;
+
+  layoutNodes = [];
+
+  // File center node, vertically centered with symbols
+  layoutNodes.push({
+    ...fileNode,
+    x: col0X + (Math.max(fileNodeW, MIN_NODE_W) - fileNodeW) / 2,
+    y: -fileNodeH / 2,
+    w: fileNodeW,
+    h: fileNodeH,
+    isCenter: true,
+    layer: 0,
+  });
+
+  // Symbol nodes
+  let y = -totalSymH / 2;
+  for (let i = 0; i < fileSymbols.length; i++) {
+    const sym = fileSymbols[i];
+    const nw = symWidths[i];
+    const nh = symHeights[i];
+    layoutNodes.push({
+      ...sym,
+      _isBranch: false,
+      x: col1X + (maxSymW - nw) / 2,
+      y,
+      w: nw,
+      h: nh,
+      isCenter: false,
+      layer: 1,
+    });
+    y += nh + ROW_GAP;
+  }
+
+  fitToView();
   stopAnimLoop();
   startAnimLoop();
 }
@@ -772,7 +861,7 @@ function onCanvasClick(e) {
   if (dx * dx + dy * dy > 25) return;
 
   const node = getNodeAt(mx, my);
-  if (node && !node.isCenter && !node._isBranch && onClickCallback) {
+  if (node && !node.isCenter && !node._isBranch && !node._isFileNode && onClickCallback) {
     onClickCallback(node);
   }
 }
