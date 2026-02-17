@@ -696,6 +696,22 @@ async function analyzeSymbols(rootDir) {
 
     const sourceCode = fs.readFileSync(fullPath, "utf-8");
     const { symbols, calls } = extractSymbols(ast, fullPath, file, sourceCode);
+
+    // Mark CJS-exported symbols (module.exports / exports.X)
+    const fileExports = extractExports(ast, fullPath);
+    const cjsExportNames = new Set(
+      fileExports
+        .filter(e => e.type === "cjs" || e.type === "cjs-default")
+        .map(e => e.name)
+    );
+    if (cjsExportNames.size > 0) {
+      for (const sym of symbols) {
+        if (!sym.exported && cjsExportNames.has(sym.name)) {
+          sym.exported = true;
+        }
+      }
+    }
+
     allSymbols.push(...symbols);
 
     // Build intra-file call edges

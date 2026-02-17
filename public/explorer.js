@@ -103,8 +103,12 @@ function navigateTo(sym) {
 
 function navigateToFile(filePath) {
   if (!symbolData) return;
-  const fileSymbols = symbolData.symbols.filter(s => s.file === filePath);
-  if (fileSymbols.length === 0) return;
+  const allFileSymbols = symbolData.symbols.filter(s => s.file === filePath);
+  if (allFileSymbols.length === 0) return;
+
+  // Prefer exported symbols; fall back to all if none are exported
+  const exported = allFileSymbols.filter(s => s.exported);
+  const fileSymbols = exported.length > 0 ? exported : allFileSymbols;
 
   // Push current state to history for back navigation
   if (currentSymbol) {
@@ -143,8 +147,19 @@ function updateBreadcrumbsForFile(filePath) {
 function renderCurrentSymbol() {
   if (!currentSymbol || !symbolData) return;
 
-  // Update graph
-  renderGraph(currentSymbol, symbolData.symbols, symbolData.edges);
+  // Exclude same-file exported siblings (e.g. analyzeSymbols when focused on analyzeCodebase)
+  // but keep internal helpers (parseFile, extractExports, etc.)
+  const exportedSiblings = new Set(
+    symbolData.symbols
+      .filter(s => s.file === currentSymbol.file && s.id !== currentSymbol.id && s.exported)
+      .map(s => s.id)
+  );
+  const filteredSymbols = symbolData.symbols.filter(s => !exportedSiblings.has(s.id));
+  const filteredEdges = symbolData.edges.filter(
+    e => !exportedSiblings.has(e.source) && !exportedSiblings.has(e.target)
+  );
+
+  renderGraph(currentSymbol, filteredSymbols, filteredEdges);
 
   // Update code panel
   showFile(currentSymbol.file, currentSymbol.startLine, currentSymbol.endLine);
