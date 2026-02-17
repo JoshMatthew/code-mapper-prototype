@@ -2,6 +2,10 @@
 
 A Sourcetrail-inspired code visualization tool for JavaScript and TypeScript codebases. Explore symbols, their relationships, and navigate your code visually.
 
+<img width="1919" height="931" alt="code-mapper" src="https://github.com/user-attachments/assets/c34f4965-d1a1-4624-bb9b-e824c9df0435" />
+<img width="1917" height="929" alt="SCR-20260218-bflo" src="https://github.com/user-attachments/assets/5fae590c-242a-4d95-9863-21cf36ad1ea5" />
+
+
 ## Getting Started
 
 ### Install
